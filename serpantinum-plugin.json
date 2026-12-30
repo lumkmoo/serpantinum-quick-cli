@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "lumkmoo.quick-cli",
+  "name": "@name",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": [
+    "lumkmoo"
+  ],
+  "license": "MIT",
+  "api": 1,
+  "serpantinum": ">=2.8.0",
+  "i18n": "i18n",
+  "permissions": [
+    "exec"
+  ],
+  "main": "Main.qml",
+  "contributes": {
+    "quickActions": [
+      {
+        "id": "terminal",
+        "name": "@tab",
+        "icon": "󰆍",
+        "file": "TerminalTab.qml"
+      }
+    ]
+  }
+}
