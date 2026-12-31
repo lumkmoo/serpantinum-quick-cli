@@ -13,7 +13,7 @@ The helper is written in Rust and has to be built once, and again after an updat
 
 ```sh
 serpantinum plugin install lumkmoo.quick-cli
-sh ~/.local/share/serpantinum/plugins/lumkmoo.quick-cli/build.sh
+sh "${XDG_DATA_HOME:-$HOME/.local/share}/serpantinum/plugins/lumkmoo.quick-cli/build.sh"
 ```
 
 `build.sh` installs `~/.local/bin/quick-cli-term`. It uses cargo and a C compiler, or `nix-shell` when they are missing.

@@ -10,7 +10,7 @@ Item {
     property var hub: null
     property ListModel screen: ListModel {}
     property string error: ""
-    property string background: "#1e1e2e"
+    property string background: "" // empty until a frame arrives
     property bool closing: false
     property bool outdated: false
     property int revision: 0 // grows with every frame, so the canvas repaints
@@ -18,7 +18,7 @@ Item {
     readonly property string textFile: hub.plugin.dataDir + "/scrollback-" + sid + ".txt"
 
     function send(message) {
-        if (proc.running) proc.write(JSON.stringify(message) + "\n");
+        if (hub.allowed && proc.running) proc.write(JSON.stringify(message) + "\n");
     }
 
     function start() {
@@ -43,10 +43,11 @@ Item {
 
     function close() {
         closing = true;
-        if (proc.running) {
+        if (hub.allowed && proc.running) {
             send({ k: "close" }); // the helper deletes its saved text and exits
         } else {
-            Quickshell.execDetached(["rm", "-f", textFile]);
+            // without the permission nothing may run, so the saved text stays
+            if (hub.allowed) Quickshell.execDetached(["rm", "-f", textFile]);
             hub.remove(sid);
         }
     }
@@ -82,7 +83,7 @@ Item {
                 for (const y in frame.rows)
                     session.screen.set(Number(y), { html: frame.rows[y][0], marks: frame.rows[y][1], bg: frame.rows[y][2] });
                 session.background = frame.bg;
-                session.outdated = frame.v !== "0.9.0";
+                session.outdated = frame.v !== "1.0.1";
                 session.revision++;
                 session.hub.frames++;
                 ack.restart();
@@ -91,6 +92,7 @@ Item {
         stderr: SplitParser { onRead: line => session.error = line }
         onExited: code => {
             session.screen.clear();
+            session.background = "";
             session.revision++;
             if (session.closing) { session.hub.remove(session.sid); return; }
             // Restart after a normal exit, but never loop on a broken setup.
@@ -99,6 +101,6 @@ Item {
     }
 
     function sendRaw(line) {
-        if (proc.running && line !== "") proc.write(line + "\n");
+        if (hub.allowed && proc.running && line !== "") proc.write(line + "\n");
     }
 }

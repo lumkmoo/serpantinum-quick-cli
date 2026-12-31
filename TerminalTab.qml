@@ -1,5 +1,6 @@
 import QtQuick
 import qs.sdk
+import qs.reusables
 
 QuickActionTab {
     id: root
@@ -112,7 +113,7 @@ QuickActionTab {
     }
 
     onActiveChanged: {
-        if (active) { keys.forceActiveFocus(); if (term) term.start(); }
+        if (active) keys.forceActiveFocus();
         if (term) term.show(active);
         if (active) settle.restart();
     }
@@ -167,10 +168,10 @@ QuickActionTab {
                 text: root.term && root.term.powered ? root.tr("off", "Turn off") : root.tr("on", "Turn on")
                 onClicked: { root.term.power(!root.term.powered); keys.forceActiveFocus(); }
             }
-            PluginButton { text: "W-"; onClicked: root.save("width", Math.max(360, root.panelWidth - 80)) }
-            PluginButton { text: "W+"; onClicked: root.save("width", Math.min(1200, root.panelWidth + 80)) }
-            PluginButton { text: "H-"; onClicked: root.save("height", Math.max(220, root.panelHeight - 60)) }
-            PluginButton { text: "H+"; onClicked: root.save("height", Math.min(900, root.panelHeight + 60)) }
+            PluginButton { text: root.tr("narrower", "Narrower"); onClicked: root.save("width", Math.max(360, root.panelWidth - 80)) }
+            PluginButton { text: root.tr("wider", "Wider"); onClicked: root.save("width", Math.min(1200, root.panelWidth + 80)) }
+            PluginButton { text: root.tr("shorter", "Shorter"); onClicked: root.save("height", Math.max(220, root.panelHeight - 60)) }
+            PluginButton { text: root.tr("taller", "Taller"); onClicked: root.save("height", Math.min(900, root.panelHeight + 60)) }
         }
 
         Row {
@@ -201,8 +202,8 @@ QuickActionTab {
             visible: !root.settingsOpen
             width: parent.width
             height: parent.height - bar.height - tabs.height - parent.spacing * 2
-            radius: root.s(8)
-            color: root.term ? root.term.background : "#1e1e2e"
+            radius: root.plugin ? root.plugin.theme.borderRadius : 0
+            color: root.term && root.term.background !== "" ? root.term.background : root.themed("base")
 
             // The whole screen is painted on one surface, each word at its own column,
             // so fonts with uneven widths cannot push the text away from the cursor.
@@ -280,7 +281,7 @@ QuickActionTab {
                 width: parent.width - root.s(20)
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                color: "#f38ba8"
+                color: root.themed("red")
                 text: !root.term ? "" : !root.term.allowed ? root.tr("no_permission", "The Run programs permission is off")
                     : !root.term.powered ? root.tr("is_off", "The terminal is off")
                     : root.term.outdated ? root.tr("outdated", "The helper is old. Run build.sh, then press Restart.")
@@ -291,7 +292,13 @@ QuickActionTab {
             MouseArea {
                 anchors.fill: parent
                 onClicked: keys.forceActiveFocus()
-                onWheel: wheel => root.term.send({ k: "scroll", n: wheel.angleDelta.y > 0 ? 3 : -3 })
+                onWheel: wheel => scrolling.feed(wheel.angleDelta.y)
+            }
+
+            // a touchpad sends many small deltas: add them up to one notch
+            WheelStepper {
+                id: scrolling
+                onStepped: delta => { if (root.term) root.term.send({ k: "scroll", n: delta * 3 }); }
             }
 
             // Invisible input: keeps the panel open and receives typing, paste and input methods.
@@ -415,9 +422,13 @@ QuickActionTab {
                                         height: width
                                         radius: width / 2
                                         color: modelData
-                                        border.width: root.term.color1 && root.term[slot.key] === modelData ? 3 : 1
+                                        border.width: root.term && root.term[slot.key] === modelData ? 3 : 0
                                         border.color: root.themed("text")
-                                        MouseArea { anchors.fill: parent; onClicked: slot.choose(modelData) }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: slot.choose(modelData)
+                                        }
                                     }
                                 }
                             }
@@ -468,6 +479,8 @@ QuickActionTab {
                     color: root.themed("red")
                     visible: text !== ""
                     text: root.term && root.term.fontFailed ? root.tr("font_bad", "The font file could not be loaded.")
+                        : root.term && root.term.fontNotice === "no_ski" ? root.tr("no_ski", "Ski is not installed.")
+                        : root.term && root.term.fontNotice === "no_exec" ? root.tr("no_permission", "The Run programs permission is off")
                         : root.fontNotice
                 }
                 PluginText {
@@ -478,11 +491,19 @@ QuickActionTab {
                     text: root.tr("uneven_font", "This font has uneven widths, so monospace is used.")
                 }
 
-                PluginText { text: root.tr("font_size", "Font size") + ": " + root.fontSize }
-                Row {
-                    spacing: root.s(8)
-                    PluginButton { text: "-"; onClicked: root.save("fontSize", Math.max(8, root.fontSize - 1)) }
-                    PluginButton { text: "+"; onClicked: root.save("fontSize", Math.min(24, root.fontSize + 1)) }
+                SettingsRow {
+                    width: parent.width
+                    searchable: false
+                    stackBelowWidth: 0
+                    title: root.tr("font_size", "Font size")
+
+                    PluginNumber {
+                        settingKey: "fontSize"
+                        from: 8
+                        to: 24
+                        defaultValue: 12
+                        onValueChanged: if (value >= from) root.fontSize = value
+                    }
                 }
 
                 PluginText { text: root.tr("shell", "Shell (changing it restarts the terminal)"); font.bold: true }
@@ -588,24 +609,32 @@ QuickActionTab {
                     onValueChanged: if (root.term && value >= from) root.term.fps = value
                 }
 
-                Row {
-                    spacing: root.s(10)
+                SettingsRow {
+                    width: parent.width
+                    searchable: false
+                    stackBelowWidth: 0
+                    wrapText: true
+                    title: root.tr("keep", "Keep text after closing (saved to disk)")
+
                     PluginSwitch {
                         settingKey: "keep"
                         defaultValue: false
                         onToggled: value => root.term.keepText = value
                     }
-                    PluginText { text: root.tr("keep", "Keep text after closing (saved to disk)") }
                 }
 
-                Row {
-                    spacing: root.s(10)
+                SettingsRow {
+                    width: parent.width
+                    searchable: false
+                    stackBelowWidth: 0
+                    wrapText: true
+                    title: root.tr("auto_off", "Turn off after 1 minute out of view")
+
                     PluginSwitch {
                         settingKey: "autoOff"
                         defaultValue: false
                         onToggled: value => root.term.autoOff = value
                     }
-                    PluginText { text: root.tr("auto_off", "Turn off after 1 minute out of view") }
                 }
 
                 PluginButton {

@@ -29,7 +29,13 @@ fn which(name: &str) -> Option<PathBuf> {
 }
 
 fn kitty_files() -> Vec<String> {
-    let base = PathBuf::from(env::var("HOME").unwrap_or_default()).join(".config/kitty");
+    // kitty's own order: KITTY_CONFIG_DIRECTORY, then XDG_CONFIG_HOME, then ~/.config
+    let var = |name: &str| env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = var("KITTY_CONFIG_DIRECTORY").unwrap_or_else(|| {
+        var("XDG_CONFIG_HOME")
+            .unwrap_or_else(|| var("HOME").unwrap_or_default().join(".config"))
+            .join("kitty")
+    });
     let mut found = vec![];
     for dir in [base.clone(), base.join("themes")] {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {

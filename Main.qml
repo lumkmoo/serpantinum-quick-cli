@@ -31,14 +31,20 @@ PluginMain {
         fontFile = path;
     }
 
+    // "", "no_ski" or "no_exec", shown by the tab
+    property string fontNotice: ""
+
     // Runs here rather than in the tab, which may be unloaded while Ski is open.
     function chooseFontFile() {
-        plugin.exec(["ski", "--chooser", "--mode", "open", "--title", "Choose a font",
+        fontNotice = "";
+        const started = plugin.exec(["ski", "--chooser", "--mode", "open", "--title", "Choose a font",
                      "--filter", "Fonts\tg:*.ttf\tg:*.otf\tg:*.TTF\tg:*.OTF"], (code, out) => {
+            if (code === -1) fontNotice = "no_ski";
             const uri = out.split("\n")[0];
             if (code === 0 && uri.indexOf("file://") === 0)
                 useFontFile(decodeURIComponent(uri.slice(7)));
         });
+        if (!started) fontNotice = "no_exec";
     }
 
     property int columns: 80
@@ -61,7 +67,7 @@ PluginMain {
     readonly property string error: current ? current.error : ""
     readonly property int revision: current ? current.revision : 0
     readonly property bool outdated: current ? current.outdated : false
-    readonly property string background: current ? current.background : "#1e1e2e"
+    readonly property string background: current ? current.background : ""
 
     // "theme", "default", "custom" or the path of a kitty config
     property string colorSource: plugin ? plugin.setting("colors", "theme") : "theme"
@@ -147,15 +153,19 @@ PluginMain {
 
     function show(on) {
         viewing = on;
-        if (on && autoOff && !powered) power(true);
+        if (!on) return;
+        if (autoOff && !powered) power(true);
+        start();
     }
 
     function restart() {
         if (current) current.restart();
     }
 
+    // No shell runs until the tab has been looked at.
     function start() {
-        if (plugin && sessions.count === 0) {
+        if (!plugin || !allowed || !viewing) return;
+        if (sessions.count === 0) {
             const saved = plugin.setting("sessions", [1]);
             for (const id of saved) sessions.append({ number: id });
             if (sessions.count === 0) sessions.append({ number: 1 });
@@ -173,8 +183,11 @@ PluginMain {
     onFpsChanged: each(item => item.send({ k: "fps", v: fps }))
     onKeepTextChanged: each(item => item.send({ k: "keep", v: keepText }))
     onColorMessageChanged: each(item => item.sendRaw(colorMessage))
-    onAllowedChanged: start()
-    onPluginChanged: start()
+    // Switching the permission off ends every running shell.
+    onAllowedChanged: {
+        if (allowed) start();
+        else each(item => item.stop());
+    }
 
     Instantiator {
         id: pool
@@ -198,7 +211,7 @@ PluginMain {
     // Optional: close the shells a minute after the tab goes out of view.
     Timer {
         interval: 60000
-        running: root.autoOff && root.powered && !root.viewing
+        running: root.autoOff && root.powered && !root.viewing && root.sessions.count > 0
         onTriggered: root.power(false)
     }
 }

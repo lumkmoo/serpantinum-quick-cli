@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "lumkmoo.quick-cli",
   "name": "@name",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "@description",
   "authors": [
     "lumkmoo"
@@ -13,6 +13,13 @@
   "i18n": "i18n",
   "permissions": [
     "exec"
+  ],
+  "programs": [
+    "sh",
+    {
+      "name": "ski",
+      "optional": true
+    }
   ],
   "main": "Main.qml",
   "contributes": {
