@@ -54,14 +54,22 @@ fn set_winsize(fd: i32, cols: u16, rows: u16) {
     unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &size) };
 }
 
-fn write_all(fd: i32, mut data: &[u8]) {
-    while !data.is_empty() {
-        let n = unsafe { libc::write(fd, data.as_ptr().cast(), data.len()) };
-        if n <= 0 {
-            return;
+/// Writes what the pty has room for and keeps the rest for later. Blocking here would
+/// deadlock: the shell stops reading its input until we have read its output.
+fn write_some(fd: i32, queue: &mut Vec<u8>) {
+    let mut done = 0;
+    while done < queue.len() {
+        let rest = &queue[done..];
+        let n = unsafe { libc::write(fd, rest.as_ptr().cast(), rest.len()) };
+        if n > 0 {
+            done += n as usize;
+        } else if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        } else {
+            break; // full; poll tells us when there is room
         }
-        data = &data[n as usize..];
     }
+    queue.drain(..done);
 }
 
 fn spawn(shell: &str, settings: &Value, rc_dir: &std::path::Path) -> (libc::pid_t, i32) {
@@ -235,6 +243,8 @@ fn run(shell: &str, state: &str, mut keep: bool, settings: &str) {
     let rc_dir = std::path::Path::new(state).parent().unwrap_or(std::path::Path::new("/tmp")).join("prompt");
     let (pid, fd) = spawn(shell, &settings, &rc_dir);
     unsafe { libc::signal(libc::SIGTERM, on_term as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+    unsafe { libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK) };
+    let mut typed: Vec<u8> = vec![]; // input still waiting for the pty
     let mut term = Term { parser: vt100::Parser::new(24, 80, 1000), theme: Theme::new() };
     if keep {
         if let Ok(old) = fs::read_to_string(state) {
@@ -271,15 +281,22 @@ fn run(shell: &str, state: &str, mut keep: bool, settings: &str) {
             wait = 2000;
         }
         let mut fds = [
-            libc::pollfd { fd, events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd, events: libc::POLLIN | if typed.is_empty() { 0 } else { libc::POLLOUT }, revents: 0 },
             libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 },
         ];
         if unsafe { libc::poll(fds.as_mut_ptr(), 2, wait) } < 0 {
             continue; // interrupted by a signal
         }
 
-        if fds[0].revents != 0 {
+        if fds[0].revents & libc::POLLOUT != 0 {
+            write_some(fd, &mut typed);
+        }
+
+        if fds[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
             let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock {
+                continue;
+            }
             if n <= 0 {
                 break;
             }
@@ -289,11 +306,12 @@ fn run(shell: &str, state: &str, mut keep: bool, settings: &str) {
             let has = |q: &[u8]| data.windows(q.len()).any(|w| w == q);
             if has(b"\x1b[6n") {
                 let (r, c) = term.parser.screen().cursor_position();
-                write_all(fd, format!("\x1b[{};{}R", r + 1, c + 1).as_bytes());
+                typed.extend_from_slice(format!("\x1b[{};{}R", r + 1, c + 1).as_bytes());
             }
             if has(b"\x1b[c") {
-                write_all(fd, b"\x1b[?6c");
+                typed.extend_from_slice(b"\x1b[?6c");
             }
+            write_some(fd, &mut typed);
             changed = true;
             unsaved = true;
         }
@@ -346,7 +364,8 @@ fn run(shell: &str, state: &str, mut keep: bool, settings: &str) {
                         if arrow && term.parser.screen().application_cursor() {
                             data.replace_range(1..2, "O");
                         }
-                        write_all(fd, data.as_bytes());
+                        typed.extend_from_slice(data.as_bytes());
+                        write_some(fd, &mut typed);
                         offset = 0;
                     }
                     "resize" => {

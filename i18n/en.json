@@ -9,7 +9,7 @@
   "wider": "Wider",
   "shorter": "Shorter",
   "taller": "Taller",
-  "no_permission": "The Run programs permission is off",
+  "no_permission": "The Run commands permission is off",
   "is_off": "The terminal is off",
   "outdated": "The helper is old. Run build.sh, then press Restart.",
   "not_built": "Run build.sh in the plugin folder first.",
@@ -48,5 +48,6 @@
   "reset_size": "Reset size to default",
   "name": "quick-cli",
   "description": "A terminal in quick actions",
-  "tab": "CLI"
+  "tab": "CLI",
+  "quick_exit": "The shell ended at once. Check its startup files, then press Restart."
 }

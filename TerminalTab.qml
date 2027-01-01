@@ -282,9 +282,10 @@ QuickActionTab {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 color: root.themed("red")
-                text: !root.term ? "" : !root.term.allowed ? root.tr("no_permission", "The Run programs permission is off")
+                text: !root.term ? "" : !root.term.allowed ? root.tr("no_permission", "The Run commands permission is off")
                     : !root.term.powered ? root.tr("is_off", "The terminal is off")
                     : root.term.outdated ? root.tr("outdated", "The helper is old. Run build.sh, then press Restart.")
+                    : root.term.error === "quick_exit" ? root.tr("quick_exit", "The shell ended at once. Check its startup files, then press Restart.")
                     : root.term.error === "Run build.sh first" ? root.tr("not_built", "Run build.sh in the plugin folder first.")
                     : root.term.error
             }
@@ -480,7 +481,7 @@ QuickActionTab {
                     visible: text !== ""
                     text: root.term && root.term.fontFailed ? root.tr("font_bad", "The font file could not be loaded.")
                         : root.term && root.term.fontNotice === "no_ski" ? root.tr("no_ski", "Ski is not installed.")
-                        : root.term && root.term.fontNotice === "no_exec" ? root.tr("no_permission", "The Run programs permission is off")
+                        : root.term && root.term.fontNotice === "no_exec" ? root.tr("no_permission", "The Run commands permission is off")
                         : root.fontNotice
                 }
                 PluginText {
